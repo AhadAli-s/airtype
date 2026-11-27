@@ -1,0 +1,115 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 12px;
+    font-family: system-ui, sans-serif;
+    background: #111;
+    color: #eee;
+    text-align: center;
+}
+
+h1 {
+    font-size: 1.3rem;
+    margin: 6px 0;
+}
+
+#status {
+    margin: 4px 0 10px;
+    color: #ffd54f;
+    font-size: 0.95rem;
+}
+
+.stage {
+    position: relative;
+    width: 100%;
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+video {
+    display: none;
+}
+
+canvas {
+    width: 100%;
+    height: auto;
+    background: #000;
+    border-radius: 8px;
+    touch-action: none;
+}
+
+#output {
+    max-width: 900px;
+    margin: 10px auto;
+    min-height: 56px;
+    padding: 10px;
+    background: #1e1e1e;
+    border-radius: 8px;
+    font-size: 1.4rem;
+    text-align: left;
+    word-break: break-all;
+}
+
+.controls {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+button {
+    padding: 10px 16px;
+    border: 0;
+    border-radius: 8px;
+    background: #2e7d32;
+    color: #fff;
+    font-size: 1rem;
+}
+
+button:disabled {
+    background: #444;
+}
+
+.slider {
+    display: block;
+    margin-top: 14px;
+}
+
+.slider input {
+    width: 60%;
+    max-width: 300px;
+}
+
+.collect {
+    max-width: 900px;
+    margin: 16px auto 0;
+    padding: 12px;
+    background: #1a1a1a;
+    border-radius: 8px;
+}
+
+.collect input {
+    width: 100%;
+    padding: 8px;
+    margin-bottom: 10px;
+    border-radius: 6px;
+    border: 0;
+    background: #2a2a2a;
+    color: #eee;
+}
+
+#prompt {
+    font-size: 1.8rem;
+    font-weight: 700;
+    color: #00e676;
+    min-height: 2.4rem;
+    margin-top: 10px;
+}
+
+#count {
+    color: #aaa;
+    margin-top: 4px;
+}
