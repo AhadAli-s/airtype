@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AirType</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <h1>AirType</h1>
+    <p id="status">Press Start, then allow the camera.</p>
+
+    <div class="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="canvas"></canvas>
+    </div>
+
+    <div id="output"></div>
+
+    <div class="controls">
+        <button id="startBtn">Start</button>
+        <button id="calBtn" disabled>Recalibrate</button>
+        <button id="backBtn">Backspace</button>
+        <button id="clearBtn">Clear</button>
+    </div>
+
+    <label class="slider">
+        Tap sensitivity
+        <input id="sens" type="range" min="20" max="100" value="70">
+    </label>
+
+    <div class="collect">
+        <input id="note" placeholder="session note: lighting, table, hand">
+        <div class="controls">
+            <button id="collectBtn" disabled>Collect data</button>
+            <button id="downloadBtn">Download data</button>
+        </div>
+        <div id="prompt"></div>
+        <div id="count"></div>
+    </div>
+
+    <script type="module" src="app.js"></script>
+</body>
+
+</html>
