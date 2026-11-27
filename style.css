@@ -42,6 +42,7 @@ canvas {
 }
 
 #output {
+    white-space: pre-wrap;
     max-width: 900px;
     margin: 10px auto;
     min-height: 56px;
