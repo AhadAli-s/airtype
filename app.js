@@ -332,6 +332,11 @@ function recalibrate() {
     statusEl.textContent = "Tap 4 corners on the video: top-left, top-right, bottom-right, bottom-left.";
 }
 
+function setSensitivity(value) {
+    // slider right = more sensitive = smaller drop needed to count as a tap
+    minDrop = 0.30 - (Number(value) / 100) * 0.24;
+}
+
 canvas.addEventListener("pointerdown", (e) => {
     if (H || !landmarker) return;
     const rect = canvas.getBoundingClientRect();
