@@ -7,11 +7,14 @@ const MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/h
 
 const TIPS = [4, 8, 12, 16, 20];
 const UNIT = [[0, 0], [1, 0], [1, 1], [0, 1]];
-const STOP_SPEED = 0.17;   // screen heights per second
-const ARM_WINDOW = 250;    // ms
-const COOLDOWN = 300;      // ms
 
-let downSpeed = 0.5;       // screen heights per second, set by slider
+// tap detection settings (distances are in hand sizes)
+const ARM_WINDOW = 220;    // ms, the drop must happen within this time
+const LAND_WINDOW = 350;   // ms, the finger must stop within this time after arming
+const LAND_SPEED = 0.5;    // hand sizes per second, below this the finger has stopped
+const COOLDOWN = 250;      // ms between taps of the same finger
+
+let minDrop = 0.13;        // hand sizes, set by the slider
 
 const video = document.getElementById("video");
 const canvas = document.getElementById("canvas");
@@ -26,13 +29,15 @@ let corners = [];
 let H = null;
 let Hinv = null;
 let typed = "";
+let shiftOn = false;
+let capsOn = false;
 let lastVideoTime = -1;
 let lastHands = [];
 let lastHandedness = [];
+let flashes = [];
+let fireMark = { x: 0, y: 0, t: -1000 };
 
-const hist = new Map();
-const armed = new Map();
-const lastTap = new Map();
+const fingers = new Map();
 
 const collector = new Collector({
     getCorners: () => (H ? corners.map(([x, y]) => [x / canvas.width, y / canvas.height]) : null),
@@ -84,7 +89,6 @@ function apply(h, x, y) {
 }
 
 // ---------- keyboard grid ----------
-// ---------- keyboard grid ----------
 function drawGrid() {
     if (!Hinv) return;
     ctx.lineWidth = 2;
@@ -112,10 +116,8 @@ function drawGrid() {
         ctx.fillText(labelFor(key, shiftOn, capsOn), cx, cy);
     });
 }
-// ---------- tap detection ----------
-let shiftOn = false;
-let capsOn = false;
 
+// ---------- key presses ----------
 function updateModifierStatus() {
     const mods = [capsOn ? "CAPS ON" : "", shiftOn ? "SHIFT" : ""].filter(Boolean).join(" + ");
     statusEl.textContent = mods ? mods : "Ready. Tap on the table with your fingers.";
@@ -146,39 +148,84 @@ function pressKey(key) {
     updateModifierStatus();
 }
 
-function processHands(hands, now) {
+// ---------- tap detection ----------
+
+function processHands(hands, handedness, now) {
+    flashes = [];
     if (!H) return;
     const w = canvas.width, h = canvas.height;
+    const seen = {};
+
     hands.forEach((lm, hi) => {
+        const side = handedness[hi] && handedness[hi][0] ? handedness[hi][0].categoryName : "?";
+        seen[side] = (seen[side] || 0) + 1;
+        const hid = side + seen[side];
+
+        const scale = Math.hypot((lm[0].x - lm[9].x) * w, (lm[0].y - lm[9].y) * h);
+        if (scale < 20) return;
+        const palmY = [0, 5, 9, 13, 17].reduce((s, i) => s + lm[i].y * h, 0) / 5;
+
         TIPS.forEach((f) => {
-            const key = `${hi}-${f}`;
+            const st = fingerState(`${hid}-${f}`);
+            const rawY = lm[f].y * h;
             const px = (1 - lm[f].x) * w;
-            const py = lm[f].y * h;
-            let dq = hist.get(key);
-            if (!dq) { dq = []; hist.set(key, dq); }
-            dq.push([now, lm[f].y]);
-            if (dq.length > 3) dq.shift();
-            if (dq.length < 2) return;
 
-            const [t0, y0] = dq[0];
-            const [t1, y1] = dq[dq.length - 1];
-            const vy = (y1 - y0) / Math.max((t1 - t0) / 1000, 0.001);
-
-            if (vy > downSpeed) {
-                armed.set(key, now);
-            } else if (armed.has(key) && Math.abs(vy) < STOP_SPEED) {
-                if (now - armed.get(key) <= ARM_WINDOW && now - (lastTap.get(key) || 0) > COOLDOWN) {
-                    const [u, v] = apply(H, px, py);
-                    const k = keyAt(u, v);
-                    if (k) {
-                        pressKey(k);
-                        lastTap.set(key, now);
-                    }
-                }
-                armed.delete(key);
-            } else if (armed.has(key) && now - armed.get(key) > ARM_WINDOW) {
-                armed.delete(key);
+            if (st.ys === null || now - st.lastSeen > 300) {
+                st.ys = rawY;
+                st.samples = [];
+                st.armedAt = 0;
+                st.held = false;
+            } else {
+                st.ys += 0.5 * (rawY - st.ys);
             }
+            st.lastSeen = now;
+
+            st.samples.push({ t: now, y: st.ys / scale, p: palmY / scale });
+            while (st.samples.length && now - st.samples[0].t > 300) st.samples.shift();
+            const cur = st.samples[st.samples.length - 1];
+
+            if (st.held) {
+                if (cur.y < st.heldY - minDrop * 0.4 || now - st.heldAt > 700) st.held = false;
+                return;
+            }
+
+            if (!st.armedAt) {
+                let m = null;
+                for (const s of st.samples) {
+                    if (now - s.t <= ARM_WINDOW && (!m || s.y < m.y)) m = s;
+                }
+                if (!m) return;
+                const fingerDrop = cur.y - m.y;
+                const palmDrop = cur.p - m.p;
+                if (fingerDrop >= minDrop && fingerDrop - palmDrop >= minDrop * 0.7) {
+                    st.armedAt = now;
+                }
+            } else {
+                if (now - st.armedAt > LAND_WINDOW) {
+                    st.armedAt = 0;
+                    return;
+                }
+                const prev = st.samples[st.samples.length - 2];
+                const v = prev ? (cur.y - prev.y) / Math.max((cur.t - prev.t) / 1000, 0.001) : 0;
+                if (v < LAND_SPEED) {
+                    st.armedAt = 0;
+                    if (now - st.lastTap > COOLDOWN) {
+                        const [u, vv] = apply(H, px, st.ys);
+                        const key = keyAt(u, vv);
+                        if (key) {
+                            pressKey(key);
+                            st.lastTap = now;
+                            st.held = true;
+                            st.heldY = cur.y;
+                            st.heldAt = now;
+                            fireMark = { x: px, y: st.ys, t: now };
+                        }
+                    }
+                    return;
+                }
+            }
+
+            if (st.armedAt) flashes.push({ x: px, y: st.ys });
         });
     });
 }
@@ -200,7 +247,7 @@ function loop() {
             const res = landmarker.detectForVideo(video, now);
             lastHands = res.landmarks;
             lastHandedness = res.handedness;
-            processHands(lastHands, now);
+            processHands(lastHands, lastHandedness, now);
             collector.onFrame(lastHands, lastHandedness);
         }
 
@@ -212,6 +259,20 @@ function loop() {
                 ctx.fill();
             });
         });
+
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#ff9100";
+        flashes.forEach(({ x, y }) => {
+            ctx.beginPath();
+            ctx.arc(x, y, 13, 0, Math.PI * 2);
+            ctx.stroke();
+        });
+        if (performance.now() - fireMark.t < 250) {
+            ctx.strokeStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(fireMark.x, fireMark.y, 20, 0, Math.PI * 2);
+            ctx.stroke();
+        }
 
         if (!H) {
             ctx.fillStyle = "#ff1744";
@@ -259,6 +320,7 @@ function recalibrate() {
     corners = [];
     H = null;
     Hinv = null;
+    fingers.clear();
     statusEl.textContent = "Tap 4 corners on the video: top-left, top-right, bottom-right, bottom-left.";
 }
 
@@ -285,7 +347,5 @@ document.getElementById("clearBtn").addEventListener("click", () => {
     typed = "";
     outputEl.textContent = typed;
 });
-document.getElementById("sens").addEventListener("input", (e) => {
-    // slider right = more sensitive = lower speed needed to count as a tap
-    downSpeed = 1.2 - Number(e.target.value) / 100;
-});
+document.getElementById("sens").addEventListener("input", (e) => setSensitivity(e.target.value));
+setSensitivity(document.getElementById("sens").value);
