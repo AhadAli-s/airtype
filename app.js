@@ -149,6 +149,14 @@ function pressKey(key) {
 }
 
 // ---------- tap detection ----------
+function fingerState(id) {
+    let s = fingers.get(id);
+    if (!s) {
+        s = { ys: null, samples: [], armedAt: 0, held: false, heldY: 0, heldAt: 0, lastTap: 0, lastSeen: 0 };
+        fingers.set(id, s);
+    }
+    return s;
+}
 
 function processHands(hands, handedness, now) {
     flashes = [];
